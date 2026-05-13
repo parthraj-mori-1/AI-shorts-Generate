@@ -1,0 +1,20 @@
+[project]
+name = "shorts-maker"
+version = "1.0.0"
+description = "Turn long-form video into meaningful short-form clips"
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.31.0",
+    "numpy>=1.26.0",
+    "Pillow>=10.0.0",
+    "yt-dlp>=2025.3.31",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["scripts*"]

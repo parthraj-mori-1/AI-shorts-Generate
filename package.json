@@ -1,0 +1,12 @@
+{
+  "name": "shorts-maker",
+  "version": "1.0.0",
+  "description": "Turn long-form video into meaningful short-form clips using video-use + hyperframes",
+  "private": true,
+  "scripts": {
+    "render": "hyperframes render"
+  },
+  "dependencies": {
+    "hyperframes": "latest"
+  }
+}
