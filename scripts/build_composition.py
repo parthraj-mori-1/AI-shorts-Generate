@@ -186,11 +186,11 @@ def build_composition_html(
 ) -> str:
     """Generate the full hyperframes index.html for a short."""
 
-    # Make clip path relative to short_dir
+    # Make clip path relative to short_dir, always using forward slashes (browser-safe)
     try:
-        clip_rel = clip_path.relative_to(short_dir)
+        clip_rel = clip_path.relative_to(short_dir).as_posix()
     except ValueError:
-        clip_rel = clip_path  # fallback to absolute
+        clip_rel = clip_path.as_posix()  # fallback to absolute
 
     caption_gsap = build_caption_gsap(caption_chunks, duration)
     has_captions = bool(caption_chunks)

@@ -1,0 +1,12 @@
+Metadata-Version: 2.4
+Name: shorts-maker
+Version: 1.0.0
+Summary: Turn long-form video into meaningful short-form clips
+Requires-Python: >=3.11
+Requires-Dist: requests>=2.31.0
+Requires-Dist: numpy>=1.26.0
+Requires-Dist: Pillow>=10.0.0
+Requires-Dist: yt-dlp>=2025.3.31
+Requires-Dist: boto3>=1.34.0
+Provides-Extra: dev
+Requires-Dist: pytest>=7.0; extra == "dev"

@@ -15,10 +15,34 @@ import sys
 from pathlib import Path
 
 
+def _load_env() -> None:
+    """Load .env from the project root (AI-shorts-Generate/) into os.environ."""
+    # Look for .env relative to this script: scripts/../.env
+    env_path = Path(__file__).resolve().parent.parent / ".env"
+    if not env_path.exists():
+        env_path = Path(".env")  # fallback to cwd
+    if not env_path.exists():
+        return
+    for line in env_path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        # Use direct assignment (not setdefault) so .env always wins
+        os.environ[k.strip()] = v.strip().strip('"').strip("'")
+
+
+_load_env()
+
+
 def call_llm(prompt: str) -> str:
-    anthropic_key = os.environ.get("ANTHROPIC_API_KEY", "")
-    if anthropic_key:
-        return _call_anthropic(prompt, anthropic_key)
+    # AWS Bedrock (Anthropic Claude via boto3) — preferred when AWS credentials are available.
+    # Credentials are picked up automatically from the environment, ~/.aws/credentials,
+    # or an IAM role.  Optionally set AWS_REGION and BEDROCK_MODEL_ID to override defaults.
+    try:
+        return _call_bedrock(prompt)
+    except Exception as exc:
+        print(f"  Bedrock unavailable ({exc}), falling back to other providers...")
 
     openai_key = os.environ.get("OPENAI_API_KEY", "")
     if openai_key:
@@ -30,32 +54,45 @@ def call_llm(prompt: str) -> str:
         pass
 
     raise SystemExit(
-        "No LLM available. Set ANTHROPIC_API_KEY or OPENAI_API_KEY, or run Ollama locally."
+        "No LLM available. Configure AWS credentials for Bedrock, set OPENAI_API_KEY, "
+        "or run Ollama locally."
     )
 
 
-def _call_anthropic(prompt: str, api_key: str) -> str:
-    import urllib.request
+def _call_bedrock(prompt: str) -> str:
+    """Call Anthropic Claude via AWS Bedrock using boto3.
+
+    AWS credentials are resolved by boto3 in the standard order:
+      1. Environment variables (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY)
+      2. ~/.aws/credentials profile
+      3. IAM instance / task role
+
+    Override defaults with environment variables:
+      AWS_REGION        — AWS region (default: us-east-1)
+      BEDROCK_MODEL_ID  — Bedrock model ID (default: anthropic.claude-opus-4-5-v1:0)
+    """
+    import boto3  # type: ignore
+
+    region = os.environ.get("AWS_REGION", "us-east-1")
+    model_id = os.environ.get("BEDROCK_MODEL_ID", "us.anthropic.claude-haiku-4-5-20251001-v1:0")
+    print(model_id)
+    client = boto3.client("bedrock-runtime", region_name=region)
 
     body = json.dumps({
-        "model": "claude-opus-4-5",
+        "anthropic_version": "bedrock-2023-05-31",
         "max_tokens": 4096,
         "messages": [{"role": "user", "content": prompt}],
-    }).encode()
+    })
 
-    req = urllib.request.Request(
-        "https://api.anthropic.com/v1/messages",
-        data=body,
-        headers={
-            "x-api-key": api_key,
-            "anthropic-version": "2023-06-01",
-            "content-type": "application/json",
-        },
-        method="POST",
+    response = client.invoke_model(
+        modelId=model_id,
+        contentType="application/json",
+        accept="application/json",
+        body=body,
     )
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        data = json.loads(resp.read())
-    return data["content"][0]["text"]
+
+    result = json.loads(response["body"].read())
+    return result["content"][0]["text"]
 
 
 def _call_openai(prompt: str, api_key: str) -> str:
@@ -206,11 +243,23 @@ def main() -> None:
 
     print(f"  calling LLM to analyze {len(transcript_text):,} chars of transcript...")
     raw = call_llm(prompt).strip()
+
+    # Strip markdown code fences if present
     if raw.startswith("```"):
         raw = raw.split("```")[1]
         if raw.startswith("json"):
             raw = raw[4:]
     raw = raw.strip()
+
+    # Strip any leading text before the JSON array (e.g. "Here is a potential clip:")
+    bracket = raw.find("[")
+    if bracket > 0:
+        raw = raw[bracket:]
+
+    # Strip any trailing text after the closing bracket
+    last_bracket = raw.rfind("]")
+    if last_bracket != -1 and last_bracket < len(raw) - 1:
+        raw = raw[:last_bracket + 1]
 
     try:
         candidates = json.loads(raw)
