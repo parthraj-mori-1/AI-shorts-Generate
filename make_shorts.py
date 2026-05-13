@@ -30,6 +30,12 @@ from pathlib import Path
 from scripts.source_ingest import PreparedSource, prepare_source
 
 
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
+
 HERE = Path(__file__).resolve().parent
 VIDEO_USE = HERE.parent / "video-use"
 SCRIPTS = HERE / "scripts"
@@ -69,13 +75,23 @@ def main() -> None:
     ap.add_argument("source", type=str, help="Path to source video file or YouTube URL")
     ap.add_argument("--max-shorts",      type=int,   default=5,        help="Max number of shorts to produce (default: 5)")
     ap.add_argument("--min-duration",    type=float, default=20.0,     help="Min short duration in seconds (default: 20)")
-    ap.add_argument("--max-duration",    type=float, default=90.0,     help="Max short duration in seconds (default: 90)")
+    ap.add_argument("--max-duration",    type=float, default=60.0,     help="Max short duration in seconds (default: 60)")
     ap.add_argument("--style",           type=str,   default="tiktok",
                     choices=["tiktok", "instagram", "minimal", "none"],
                     help="Social overlay style (default: tiktok)")
     ap.add_argument("--handle",          type=str,   default="",       help="Social handle for overlay card (e.g. @yourhandle)")
     ap.add_argument("--out",             type=Path,  default=None,     help="Output directory")
     ap.add_argument("--grade",           type=str,   default="auto",   help="Color grade preset: auto, warm_cinematic, neutral_punch, none")
+    ap.add_argument("--reframe",         type=str,   default="crop",
+                    choices=["crop", "fit-blur"],
+                    help="Vertical reframe mode: crop or fit-blur (default: crop)")
+    ap.add_argument("--caption-style",   type=str,   default="bold",
+                    choices=["bold", "boxed", "clean"],
+                    help="Caption treatment for rendered shorts (default: bold)")
+    ap.add_argument("--no-hook-card",    action="store_true",
+                    help="Skip the short title hook card at the top of the frame")
+    ap.add_argument("--no-verify",       action="store_true",
+                    help="Skip post-render QC frame/report generation")
     ap.add_argument("--no-captions",     action="store_true",          help="Skip animated captions")
     ap.add_argument("--lang",            type=str,   default=None,     help="Language code for transcription (e.g. en)")
     ap.add_argument("--dry-run",         action="store_true",          help="Analyze and print candidates, don't render")
@@ -103,6 +119,8 @@ def main() -> None:
     print(f"  max shorts:   {args.max_shorts}")
     print(f"  duration:     {args.min_duration}s – {args.max_duration}s")
     print(f"  style:        {args.style}")
+    print(f"  reframe:      {args.reframe}")
+    print(f"  captions:     {'off' if args.no_captions else args.caption_style}")
     if args.handle:
         print(f"  handle:       {args.handle}")
 
@@ -177,6 +195,7 @@ def main() -> None:
             "--video", str(video),
             "--out-dir", str(edit_dir / "clips"),
             "--grade", args.grade,
+            "--reframe", args.reframe,
         ],
     )
     ok("Segments extracted")
@@ -205,6 +224,8 @@ def main() -> None:
                 "--style", args.style,
                 "--handle", args.handle,
                 "--transcript", str(transcript_path),
+                "--caption-style", args.caption_style,
+                *(["--no-hook-card"] if args.no_hook_card else []),
                 *(["--no-captions"] if args.no_captions else []),
             ],
         )
@@ -218,6 +239,14 @@ def main() -> None:
         if output_mp4.exists():
             size_mb = output_mp4.stat().st_size / (1024 * 1024)
             ok(f"Rendered: {output_mp4.name} ({size_mb:.1f} MB)")
+            if not args.no_verify:
+                _run_script(
+                    str(SCRIPTS / "verify_short.py"),
+                    [
+                        str(output_mp4),
+                        "--out-dir", str(short_dir / "review"),
+                    ],
+                )
             rendered.append(output_mp4)
         else:
             warn(f"Render may have failed for {short_id} — check logs")
@@ -266,6 +295,10 @@ def _write_session_log(
         f"**Style:** {args.style}",
         f"**Handle:** {args.handle or '(none)'}",
         f"**Grade:** {args.grade}",
+        f"**Reframe:** {args.reframe}",
+        f"**Caption style:** {args.caption_style}",
+        f"**Hook card:** {'no' if args.no_hook_card else 'yes'}",
+        f"**Verification:** {'no' if args.no_verify else 'yes'}",
         f"**Captions:** {'no' if args.no_captions else 'yes'}",
         "",
     ]
@@ -279,6 +312,7 @@ def _write_session_log(
             f"#### Short {i:02d} — {candidate.get('short_title', candidate['emotional_beat'])}",
             f"- **Range:** {candidate['start']:.2f}s – {candidate['end']:.2f}s ({duration:.0f}s)",
             f"- **Hook:** \"{candidate['hook_quote']}\"",
+            f"- **Visual hook:** {candidate.get('visual_hook', candidate.get('short_title', '(none)'))}",
             f"- **Scores:** hook={candidate['scores']['hook']}/10  payoff={candidate['scores']['payoff']}/10  self_contained={candidate['scores']['self_contained']}/10",
             f"- **Reason:** {candidate['reason']}",
             "",

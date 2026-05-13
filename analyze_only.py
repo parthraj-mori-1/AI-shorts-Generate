@@ -17,6 +17,12 @@ from pathlib import Path
 from scripts.source_ingest import prepare_source
 
 
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
+
 HERE = Path(__file__).resolve().parent
 VIDEO_USE = HERE.parent / "video-use"
 SCRIPTS = HERE / "scripts"
@@ -29,7 +35,7 @@ def main() -> None:
     ap.add_argument("source", type=str, help="Path to source video or YouTube URL")
     ap.add_argument("--max-shorts",    type=int,  default=7,     help="Max candidates (default: 7)")
     ap.add_argument("--min-duration",  type=float, default=15.0, help="Min duration in seconds")
-    ap.add_argument("--max-duration",  type=float, default=120.0, help="Max duration in seconds")
+    ap.add_argument("--max-duration",  type=float, default=60.0, help="Max duration in seconds")
     ap.add_argument("--lang",          type=str,  default=None,  help="Language code (e.g. en)")
     ap.add_argument("--skip-transcribe", action="store_true",    help="Use cached transcript")
     ap.add_argument("--out-dir",       type=Path, default=None,  help="Output directory")

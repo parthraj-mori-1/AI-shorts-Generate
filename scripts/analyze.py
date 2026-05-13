@@ -15,6 +15,12 @@ import sys
 from pathlib import Path
 
 
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
+
 def _load_env() -> None:
     """Load .env from the project root (AI-shorts-Generate/) into os.environ."""
     # Look for .env relative to this script: scripts/../.env
@@ -148,6 +154,16 @@ A great short has ALL of these:
 3. Self-containment without needing the rest of the video
 4. Emotional completeness
 
+## Retention-first editing method
+
+Think like a video-use/Claude Code editor, not a transcript highlighter:
+- Trim away verbal runway. Do not start on "well", "so", "basically", or setup unless the next words are already a strong claim.
+- Prefer specific claims, conflict, counterintuitive insight, numbers, personal stakes, or a clear before/after.
+- Prefer 20-60 second clips unless the idea truly needs more time.
+- Make the viewer understand the clip in the first sentence.
+- End on the payoff, answer, laugh, lesson, or final contrast. Do not trail into the next topic.
+- Pick moments that can support captions and a small visual hook card without needing extra context.
+
 ## What to avoid
 
 - Moments that start mid-thought
@@ -155,6 +171,8 @@ A great short has ALL of these:
 - Moments that require missing context
 - Sponsor reads, housekeeping, or "like and subscribe" sections
 - Filler, transitions, or setup without payoff
+- Bland "good advice" that has no sharp angle
+- Long clips that only become interesting near the middle
 - Moments shorter than {min_duration}s or longer than {max_duration}s
 
 ## Scoring
@@ -197,6 +215,9 @@ Return ONLY a JSON array:
     "hook_quote": "<the opening hook>",
     "payoff_quote": "<the closing payoff>",
     "emotional_beat": "<one of: insight, surprise, humor, inspiration, tension, story, tutorial, debate>",
+    "visual_hook": "<3-8 word on-screen hook card, sharper than the title>",
+    "caption_keywords": ["<1-5 important words to emphasize in captions>"],
+    "visual_notes": "<one sentence describing the visual treatment/reframe that would help this clip>",
     "scores": {{
       "hook": <0-10>,
       "payoff": <0-10>,

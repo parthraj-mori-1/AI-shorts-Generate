@@ -5,7 +5,13 @@ sys.path.insert(0, "scripts")
 from build_composition import build_composition_html, chunk_words, overlay_html
 from pathlib import Path
 
-candidate = {"emotional_beat": "insight", "start": 10.0, "end": 45.0}
+candidate = {
+    "emotional_beat": "insight",
+    "short_title": "Tiny test hook",
+    "visual_hook": "TEST HOOK",
+    "start": 10.0,
+    "end": 45.0,
+}
 chunks = chunk_words([
     {"text": "This",    "start": 0.1, "end": 0.4},
     {"text": "is",      "start": 0.5, "end": 0.7},
@@ -21,6 +27,7 @@ html = build_composition_html(
     overlay_html_str=ov,
     short_dir=Path("."),
     candidate=candidate,
+    caption_style="boxed",
 )
 
 checks = {
@@ -31,6 +38,8 @@ checks = {
     "gsap timeline":           "gsap.timeline" in html,
     "handle in overlay":       "@testhandle" in html,
     "captions present":        "captionEl" in html,
+    "caption accent present":  'class="accent"' in html,
+    "hook card present":       'id="hook-card"' in html and "TEST HOOK" in html,
     "flash element":           'id="flash"' in html,
     "vignette element":        'id="vignette"' in html,
     "fade in":                 "fade_in" not in html,  # should be resolved to number

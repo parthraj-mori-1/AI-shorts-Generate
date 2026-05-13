@@ -18,6 +18,12 @@ import sys
 from pathlib import Path
 
 
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
+
 def find_node() -> str | None:
     """Find node executable."""
     return shutil.which("node")
@@ -96,23 +102,24 @@ def main() -> None:
     if not index_html.exists():
         sys.exit(f"index.html not found in {args.short_dir}")
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
+    output = args.output.resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
 
     # Try hyperframes first
-    success = render_with_hyperframes(args.short_dir, args.output)
+    success = render_with_hyperframes(args.short_dir, output)
 
     if not success:
         print("  hyperframes render failed, trying fallback...")
-        success = render_fallback_ffmpeg(args.short_dir, args.output)
+        success = render_fallback_ffmpeg(args.short_dir, output)
 
     if not success:
         sys.exit(f"All render methods failed for {args.short_dir.name}")
 
-    if args.output.exists():
-        size_mb = args.output.stat().st_size / (1024 * 1024)
-        print(f"  rendered: {args.output.name} ({size_mb:.1f} MB)")
+    if output.exists():
+        size_mb = output.stat().st_size / (1024 * 1024)
+        print(f"  rendered: {output.name} ({size_mb:.1f} MB)")
     else:
-        sys.exit(f"Output file not created: {args.output}")
+        sys.exit(f"Output file not created: {output}")
 
 
 if __name__ == "__main__":

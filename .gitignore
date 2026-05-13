@@ -3,3 +3,9 @@ runs/
 .venv/
 outputs/
 outputs.zip
+node_modules/
+__pycache__/
+*.pyc
+qa_frames/
+qa_smoke/
+reference/

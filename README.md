@@ -76,8 +76,10 @@ python make_shorts.py video.mp4 --dry-run
 python make_shorts.py video.mp4 \
   --max-shorts 5 \
   --min-duration 25 \
-  --max-duration 75 \
+  --max-duration 60 \
   --style tiktok \
+  --reframe fit-blur \
+  --caption-style boxed \
   --handle "@yourhandle"
 ```
 
@@ -87,11 +89,15 @@ python make_shorts.py video.mp4 \
 - `--min-duration`: minimum short length in seconds
 - `--max-duration`: maximum short length in seconds
 - `--style`: `tiktok`, `instagram`, `minimal`, or `none`
+- `--reframe`: `crop` for punchy vertical crops, or `fit-blur` to preserve horizontal/screen-recorded footage with a blurred background
+- `--caption-style`: `bold`, `boxed`, or `clean`
 - `--handle`: handle shown in the social overlay
 - `--out`: output directory
 - `--grade`: color grade preset or `none`
 - `--dry-run`: analyze only, do not cut/render
 - `--skip-transcribe`: reuse a cached transcript
+- `--no-hook-card`: skip the opening hook card
+- `--no-verify`: skip post-render QC frames and report
 - `--no-captions`: skip animated captions
 
 ## Output

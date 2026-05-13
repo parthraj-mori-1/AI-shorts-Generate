@@ -21,9 +21,16 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import sys
 from pathlib import Path
+
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
 
 HERE = Path(__file__).resolve().parent
 TEMPLATES = HERE.parent / "templates"
@@ -61,22 +68,50 @@ def load_words_for_range(
     return [w for w in words if w["text"]]
 
 
-def chunk_words(words: list[dict], chunk_size: int = 2) -> list[dict]:
-    """Group words into caption chunks of `chunk_size` words."""
+PUNCT_BREAK = set(".,!?;:।")
+
+
+def chunk_words(words: list[dict], chunk_size: int = 2, uppercase: bool = True) -> list[dict]:
+    """Group words into short caption chunks, breaking early on punctuation."""
     chunks = []
-    for i in range(0, len(words), chunk_size):
-        group = words[i : i + chunk_size]
+    group: list[dict] = []
+
+    def flush() -> None:
+        nonlocal group
         if not group:
-            continue
+            return
+        text = " ".join(w["text"] for w in group)
+        if uppercase:
+            text = text.upper()
         chunks.append({
-            "text": " ".join(w["text"] for w in group).upper(),
+            "text": text,
             "start": group[0]["start"],
             "end": group[-1]["end"],
         })
+        group = []
+
+    for word in words:
+        text = word["text"].strip()
+        if not text:
+            continue
+        group.append(word)
+        if len(group) >= chunk_size or text[-1] in PUNCT_BREAK:
+            flush()
+    flush()
     return chunks
 
 
-def build_caption_gsap(chunks: list[dict], duration: float) -> str:
+def caption_inner_html(text: str, caption_style: str) -> str:
+    """Return escaped caption HTML with a small emphasis span for punchy styles."""
+    words = text.split()
+    if caption_style == "clean" or len(words) < 2:
+        return html.escape(text)
+    accent = html.escape(words[-1])
+    lead = html.escape(" ".join(words[:-1]))
+    return f"{lead} <span class=\"accent\">{accent}</span>"
+
+
+def build_caption_gsap(chunks: list[dict], duration: float, caption_style: str = "bold") -> str:
     """Generate GSAP timeline entries for word-by-word caption animation."""
     if not chunks:
         return "// no captions"
@@ -86,12 +121,20 @@ def build_caption_gsap(chunks: list[dict], duration: float) -> str:
         start = chunk["start"]
         end = min(chunk["end"], duration)
         fade_out = max(end - 0.1, start + 0.05)
-        text_escaped = chunk["text"].replace("'", "\\'").replace('"', '\\"')
-        lines.append(
-            f"  tl.call(() => {{ captionEl.textContent = '{text_escaped}'; }}, [], {start:.3f});"
+        text_escaped = (
+            caption_inner_html(chunk["text"], caption_style)
+            .replace("\\", "\\\\")
+            .replace("'", "\\'")
+            .replace("\n", " ")
         )
-        lines.append(f"  tl.to(captionEl, {{ opacity: 1, y: 0, duration: 0.12 }}, {start:.3f});")
-        lines.append(f"  tl.to(captionEl, {{ opacity: 0, duration: 0.1 }}, {fade_out:.3f});")
+        lines.append(
+            f"  tl.call(() => {{ captionEl.innerHTML = '{text_escaped}'; }}, [], {start:.3f});"
+        )
+        lines.append(
+            f"  tl.fromTo(captionEl, {{ opacity: 0, y: 34, scale: 0.92 }}, "
+            f"{{ opacity: 1, y: 0, scale: 1, duration: 0.14, ease: 'back.out(1.7)' }}, {start:.3f});"
+        )
+        lines.append(f"  tl.to(captionEl, {{ opacity: 0, y: -10, duration: 0.1 }}, {fade_out:.3f});")
 
     return "\n".join(lines)
 
@@ -176,6 +219,91 @@ def overlay_html(style: str, handle: str, duration: float) -> str:
 
 # ── Composition HTML builder ──────────────────────────────────────────────────
 
+def caption_css(caption_style: str) -> str:
+    if caption_style == "boxed":
+        return """
+    #caption {
+      position: absolute;
+      bottom: 245px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: 88%;
+      padding: 18px 26px 20px;
+      text-align: center;
+      font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+      font-size: 50px;
+      font-weight: 900;
+      line-height: 1.1;
+      color: #0b0b0b;
+      background: rgba(255,255,255,0.94);
+      border-radius: 14px;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.34);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+    #caption .accent { color: #d71920; }
+"""
+
+    if caption_style == "clean":
+        return """
+    #caption {
+      position: absolute;
+      bottom: 250px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 86%;
+      text-align: center;
+      font-family: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+      font-size: 46px;
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.16;
+      text-shadow: 0 5px 18px rgba(0,0,0,0.85);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+"""
+
+    return """
+    #caption {
+      position: absolute;
+      bottom: 238px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 92%;
+      text-align: center;
+      font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+      font-size: 58px;
+      font-weight: 900;
+      color: #ffffff;
+      text-shadow:
+        -4px -4px 0 #000,
+         4px -4px 0 #000,
+        -4px  4px 0 #000,
+         4px  4px 0 #000,
+         0    6px 12px rgba(0,0,0,0.82);
+      line-height: 1.08;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+    #caption .accent { color: #ffd43b; }
+"""
+
+
+def hook_card_text(candidate: dict) -> str:
+    text = (
+        candidate.get("visual_hook")
+        or candidate.get("short_title")
+        or candidate.get("hook_quote")
+        or ""
+    )
+    text = " ".join(str(text).split())
+    return text[:72]
+
+
 def build_composition_html(
     clip_path: Path,
     duration: float,
@@ -183,6 +311,8 @@ def build_composition_html(
     overlay_html_str: str,
     short_dir: Path,
     candidate: dict,
+    caption_style: str = "bold",
+    hook_card: bool = True,
 ) -> str:
     """Generate the full hyperframes index.html for a short."""
 
@@ -192,8 +322,19 @@ def build_composition_html(
     except ValueError:
         clip_rel = clip_path.as_posix()  # fallback to absolute
 
-    caption_gsap = build_caption_gsap(caption_chunks, duration)
+    caption_gsap = build_caption_gsap(caption_chunks, duration, caption_style)
     has_captions = bool(caption_chunks)
+    caption_style_css = caption_css(caption_style)
+    hook_text = hook_card_text(candidate)
+    hook_text_escaped = html.escape(hook_text)
+    hook_duration = min(3.5, max(1.6, duration * 0.18))
+    hook_card_html = ""
+    if hook_card and hook_text:
+        hook_card_html = f"""
+  <div id="hook-card" class="clip"
+       data-start="0.12" data-duration="{hook_duration:.3f}" data-track-index="3">
+    <span>{hook_text_escaped}</span>
+  </div>"""
 
     # Fade in/out durations
     fade_in  = 0.4
@@ -210,28 +351,28 @@ def build_composition_html(
     * {{ margin: 0; padding: 0; box-sizing: border-box; }}
     body {{ background: #000; overflow: hidden; }}
 
-    #caption {{
+{caption_style_css}
+
+    #hook-card {{
       position: absolute;
-      bottom: 220px;
+      top: 92px;
       left: 50%;
       transform: translateX(-50%);
-      width: 90%;
-      text-align: center;
+      max-width: 86%;
+      padding: 14px 22px 16px;
+      border-left: 8px solid #ffd43b;
+      border-radius: 12px;
+      background: rgba(0,0,0,0.78);
+      box-shadow: 0 18px 44px rgba(0,0,0,0.38);
+      color: #fff;
       font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-      font-size: 52px;
-      font-weight: 900;
-      color: #ffffff;
-      text-shadow:
-        -3px -3px 0 #000,
-         3px -3px 0 #000,
-        -3px  3px 0 #000,
-         3px  3px 0 #000,
-         0    4px 8px rgba(0,0,0,0.8);
-      letter-spacing: -0.01em;
-      line-height: 1.15;
-      opacity: 0;
-      pointer-events: none;
-      z-index: 10;
+      font-size: 32px;
+      font-weight: 850;
+      line-height: 1.12;
+      text-align: left;
+      text-transform: uppercase;
+      opacity: 1;
+      z-index: 12;
     }}
 
     #flash {{
@@ -273,6 +414,8 @@ def build_composition_html(
   <!-- Vignette overlay for cinematic feel -->
   <div id="vignette"></div>
 
+  {hook_card_html}
+
   <!-- Animated captions -->
   {'<div id="caption"></div>' if has_captions else '<!-- captions disabled -->'}
 
@@ -306,6 +449,10 @@ def build_composition_html(
     );
 
     // ── Captions ─────────────────────────────────────────────────────────────
+    // Opening hook card
+    {'tl.fromTo("#hook-card", { opacity: 0, y: -26, scale: 0.96 }, { opacity: 1, y: 0, scale: 1, duration: 0.22, ease: "power2.out" }, 0.12);' if hook_card_html else ''}
+    {'tl.to("#hook-card", { opacity: 0, y: -16, duration: 0.22, ease: "power2.in" }, ' + f'{hook_duration:.3f}' + ');' if hook_card_html else ''}
+
     {'const captionEl = document.getElementById("caption");' if has_captions else ''}
     {caption_gsap}
 
@@ -344,6 +491,10 @@ def main() -> None:
     ap.add_argument("--style",        type=str,  default="tiktok", help="Overlay style")
     ap.add_argument("--handle",       type=str,  default="",       help="Social handle")
     ap.add_argument("--transcript",   type=Path, default=None,     help="Path to Scribe transcript JSON")
+    ap.add_argument("--caption-style", type=str, default="bold",
+                    choices=["bold", "boxed", "clean"],
+                    help="Caption visual style (default: bold)")
+    ap.add_argument("--no-hook-card", action="store_true", help="Skip opening title hook card")
     ap.add_argument("--no-captions",  action="store_true",         help="Skip captions")
     ap.add_argument("--chunk-size",   type=int,  default=2,        help="Words per caption chunk (default: 2)")
     args = ap.parse_args()
@@ -353,7 +504,10 @@ def main() -> None:
     if not args.clip.exists():
         sys.exit(f"Clip not found: {args.clip}")
 
-    candidate = json.loads(args.candidate.read_text())
+    candidate_data = json.loads(args.candidate.read_text(encoding="utf-8-sig"))
+    candidate = candidate_data[0] if isinstance(candidate_data, list) and candidate_data else candidate_data
+    if not isinstance(candidate, dict):
+        sys.exit("Candidate JSON must be an object or a non-empty candidate array")
     args.short_dir.mkdir(parents=True, exist_ok=True)
 
     # Get actual clip duration
@@ -369,7 +523,11 @@ def main() -> None:
         seg_start = float(candidate["start"])
         seg_end   = float(candidate["end"])
         words = load_words_for_range(args.transcript, seg_start, seg_end)
-        caption_chunks = chunk_words(words, args.chunk_size)
+        caption_chunks = chunk_words(
+            words,
+            args.chunk_size,
+            uppercase=args.caption_style != "clean",
+        )
         print(f"  captions: {len(caption_chunks)} chunk(s) from {len(words)} words")
     elif args.no_captions:
         print("  captions: disabled")
@@ -387,6 +545,8 @@ def main() -> None:
         overlay_html_str=ov_html,
         short_dir=args.short_dir,
         candidate=candidate,
+        caption_style=args.caption_style,
+        hook_card=not args.no_hook_card,
     )
 
     # Write index.html
